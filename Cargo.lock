@@ -4981,9 +4981,9 @@ dependencies = [
 
 [[package]]
 name = "purecrypto"
-version = "0.10.6"
+version = "0.10.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "36f943243cf00add6222fc0decfc3a17f37942bd82e8465a9d354eeb13822263"
+checksum = "729eed072b79456b876b6255ba68c7f6e154377436b97e661e3f391b6e639130"
 dependencies = [
  "compcol",
 ]
