@@ -8382,13 +8382,48 @@ checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
 
 [[package]]
 name = "zlob"
-version = "1.8.2"
+version = "1.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "45876bc7562ce35ffcfc91e6e839f5e81c8b7f47182f848aa24c4ce02fafb239"
+checksum = "41c64904f5c0e04233f60c1e41fc9ac56c27e6f6c5981d712ef28651a9b8d9d4"
 dependencies = [
  "bindgen 0.72.1",
  "bitflags 2.13.2",
+ "zlob-prebuilt-android",
+ "zlob-prebuilt-apple",
+ "zlob-prebuilt-bsd",
+ "zlob-prebuilt-linux",
+ "zlob-prebuilt-windows",
 ]
+
+[[package]]
+name = "zlob-prebuilt-android"
+version = "1.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d8fff1f09ce8f550436edb747c8d5c991fa527b066bc5105404621015e26c73d"
+
+[[package]]
+name = "zlob-prebuilt-apple"
+version = "1.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f83057b6b8d3cfeb1fb4d112d47d93f9a3fbcfa60575d6f30f9fc7764dca2fca"
+
+[[package]]
+name = "zlob-prebuilt-bsd"
+version = "1.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e99fc6a04343a5473ae5f1983657ca9d2aa40c369c5456b404fcb236d101c6da"
+
+[[package]]
+name = "zlob-prebuilt-linux"
+version = "1.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3867fa3eddd0e6123f16ab49ddf51c9efe353579e6c4593a4b84e21c06452a28"
+
+[[package]]
+name = "zlob-prebuilt-windows"
+version = "1.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "39b73b9bb461c285267ecbf57eafc017b074e26d33b557fed01fe3016040ae0b"
 
 [[package]]
 name = "zmij"
