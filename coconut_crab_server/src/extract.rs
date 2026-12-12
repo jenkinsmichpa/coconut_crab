@@ -9,7 +9,8 @@ use coconut_crab_lib::web::{
     structs::{AnnounceCompletion, DownloadSymKey, Registration, UploadSymKey},
     types::{Proof, VictimId},
     validate::{
-        check_proof, validate_code, validate_hostname, validate_id, validate_key, validate_proof,
+        check_proof_parts, validate_code, validate_hostname, validate_id, validate_key,
+        validate_proof,
     },
 };
 use serde::de::DeserializeOwned;
@@ -64,7 +65,7 @@ pub(crate) trait Provable: DeserializeOwned + Send {
     const LABEL: &'static str;
     fn id(&self) -> &VictimId;
     fn proof(&self) -> &Proof;
-    fn proof_source(&self) -> Vec<u8>;
+    fn proof_source_parts(&self) -> [&[u8]; 3];
     fn validate_fields(&self) -> Result<(), ApiError>;
 }
 
@@ -79,8 +80,8 @@ impl Provable for Registration {
         &self.proof
     }
 
-    fn proof_source(&self) -> Vec<u8> {
-        [self.id.as_bytes(), self.hostname.as_bytes()].concat()
+    fn proof_source_parts(&self) -> [&[u8]; 3] {
+        Self::proof_parts(&self.id, &self.hostname)
     }
 
     fn validate_fields(&self) -> Result<(), ApiError> {
@@ -103,8 +104,8 @@ impl Provable for UploadSymKey {
         &self.proof
     }
 
-    fn proof_source(&self) -> Vec<u8> {
-        [self.id.as_bytes(), self.key.as_bytes()].concat()
+    fn proof_source_parts(&self) -> [&[u8]; 3] {
+        Self::proof_parts(&self.id, &self.key)
     }
 
     fn validate_fields(&self) -> Result<(), ApiError> {
@@ -127,8 +128,8 @@ impl Provable for AnnounceCompletion {
         &self.proof
     }
 
-    fn proof_source(&self) -> Vec<u8> {
-        self.id.as_bytes().to_vec()
+    fn proof_source_parts(&self) -> [&[u8]; 3] {
+        Self::proof_parts(&self.id)
     }
 
     fn validate_fields(&self) -> Result<(), ApiError> {
@@ -147,8 +148,8 @@ impl Provable for DownloadSymKey {
         &self.proof
     }
 
-    fn proof_source(&self) -> Vec<u8> {
-        [self.id.as_bytes(), self.code.as_bytes()].concat()
+    fn proof_source_parts(&self) -> [&[u8]; 3] {
+        Self::proof_parts(&self.id, &self.code)
     }
 
     fn validate_fields(&self) -> Result<(), ApiError> {
@@ -176,8 +177,12 @@ fn ensure_proof_shape(id: &VictimId, proof: &Proof) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn ensure_proof(id: &VictimId, proof_source: &[u8], proof: &Proof) -> Result<(), ApiError> {
-    if !check_proof(proof_source, config::PRESHARED_SECRET, proof.as_str()) {
+fn ensure_proof<'a>(
+    id: &VictimId,
+    proof_parts: impl IntoIterator<Item = &'a [u8]>,
+    proof: &Proof,
+) -> Result<(), ApiError> {
+    if !check_proof_parts(proof_parts, config::PRESHARED_SECRET, proof.as_str()) {
         warn!(%id, "Proof verification failure");
         return Err(ApiError::InvalidProof);
     }
@@ -203,8 +208,7 @@ where
         ensure_id(value.id())?;
         value.validate_fields()?;
         ensure_proof_shape(value.id(), value.proof())?;
-        let proof_source = value.proof_source();
-        ensure_proof(value.id(), &proof_source, value.proof())?;
+        ensure_proof(value.id(), value.proof_source_parts(), value.proof())?;
         Ok(Self(value))
     }
 }

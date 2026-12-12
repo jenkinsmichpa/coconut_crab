@@ -22,23 +22,25 @@ coconut-crab-lib = { workspace = true }
 ahash = { workspace = true }
 anyhow = { workspace = true }
 auto-launch = { workspace = true }
+base64 = { workspace = true }
 hex = { workspace = true }
 rand = { workspace = true }
-purecrypto = { workspace = true, features = ["rsa", "cipher", "der", "std"] }
+purecrypto = { workspace = true, features = ["rsa", "der", "std"] }
+rind = { workspace = true }
+zeroize = { workspace = true }
 serde = { workspace = true }
 csv = { workspace = true }
 hostname = { workspace = true }
-litcrypt2 = { workspace = true }
+obfstr = { workspace = true }
 rust-embed = { workspace = true, features = ["include-exclude"] }
 slint = { workspace = true, features = [
   "std",
   "backend-winit",
   "renderer-software",
   "accessibility",
-  "compat-1-2",
+  "compat-1-18",
 ] }
 image = { workspace = true, features = [
-  "avif",
   "bmp",
   "dds",
   "ff",
@@ -61,8 +63,11 @@ tracing-subscriber = { workspace = true }
 zip = { workspace = true, features = [
   "deflate-flate2-zlib-rs",
 ] }
-wallpaper = { workspace = true }
+wallpaper-ng = { workspace = true }
 zlob = { workspace = true }
+
+[target.'cfg(all(unix, not(target_vendor = "apple")))'.dependencies]
+nix = { workspace = true }
 
 [build-dependencies]
 embed-manifest = { workspace = true }

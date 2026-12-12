@@ -1,16 +1,17 @@
-use std::{fmt::Write as _, fs, process::ExitCode, time::Duration};
+use std::{fmt::Write as _, fs, process::ExitCode};
 
 use anyhow::{Context, bail};
-use docx_rust::{Docx, DocxFile, document::Paragraph};
+use docx_rs::{DocumentChild, Docx, Paragraph, Run, read_docx};
 use hex::encode;
-use purecrypto::hash::{Digest, Sha256};
 use rand::{SeedableRng, rngs::SmallRng, seq::IndexedRandom};
-use ureq::Agent;
+use rind::hmac;
 
 mod config;
 
 const KEY_WORD_COUNT: usize = 16;
 const HASH_HEX_LEN: usize = 64;
+
+const WORDLIST: &str = include_str!("../assets/words_alpha_4_8.txt");
 
 fn main() -> ExitCode {
     match run() {
@@ -23,7 +24,7 @@ fn main() -> ExitCode {
 }
 
 fn run() -> anyhow::Result<()> {
-    let words = fetch_wordlist()?;
+    let words = load_wordlist()?;
     let mut rng_cheap = SmallRng::from_rng(&mut rand::rng());
 
     for group in config::GROUPS {
@@ -38,43 +39,38 @@ fn run() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn fetch_wordlist() -> anyhow::Result<Vec<String>> {
-    let agent: Agent = Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(30)))
-        .timeout_connect(Some(Duration::from_secs(10)))
-        .build()
-        .into();
-    let content = agent
-        .get(config::WORDLIST_URL)
-        .call()
-        .context("failed to download wordlist")?
-        .body_mut()
-        .read_to_string()
-        .context("failed to parse wordlist to string")?;
-    let words: Vec<String> = content
+fn load_wordlist() -> anyhow::Result<Vec<String>> {
+    let words: Vec<String> = WORDLIST
         .lines()
         .map(str::trim)
         .filter(|word| word.len() >= config::MIN_WORD_SIZE && word.len() <= config::MAX_WORD_SIZE)
         .map(str::to_string)
         .collect();
     if words.len() < KEY_WORD_COUNT {
-        bail!("wordlist too small to sample keys");
+        bail!("vendored wordlist is too small to sample keys");
     }
     Ok(words)
 }
 
 fn group_hash(group: u8) -> String {
-    let mut source = [0u8; 65];
-    source[..64].copy_from_slice(config::SECRET);
-    source[64] = group;
-    encode(Sha256::digest(&source))
+    let key = hmac::Key::new(&hmac::HMAC_SHA256, config::SECRET);
+    let tag = hmac::sign(&key, &[group]);
+    encode(tag.as_ref())
 }
 
 fn docx_text(file_name: &str) -> anyhow::Result<String> {
-    let docx = DocxFile::from_file(file_name).context("failed to get DOCX file")?;
-    docx.parse()
-        .map(|content| content.document.body.text())
-        .context("failed to parse DOCX body")
+    let data = fs::read(file_name).context("failed to read DOCX file")?;
+    let docx = read_docx(&data).context("failed to parse DOCX file")?;
+    Ok(docx
+        .document
+        .children
+        .iter()
+        .filter_map(|child| match child {
+            DocumentChild::Paragraph(paragraph) => Some(paragraph.raw_text()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n"))
 }
 
 fn verify_docx(file_name: &str, hash: &str) -> anyhow::Result<()> {
@@ -83,36 +79,29 @@ fn verify_docx(file_name: &str, hash: &str) -> anyhow::Result<()> {
     let file_words: Vec<&str> = file_text.split_whitespace().collect();
 
     let Some(random_words) = file_words.get(0..KEY_WORD_COUNT) else {
-        println!("❌ File {file_name} does not match {hash} (Unable to parse random word key)");
-        return Ok(());
+        bail!("File {file_name} does not match {hash} (unable to parse random word key)");
     };
     let Some(hash_words) = file_words.get(KEY_WORD_COUNT..) else {
-        println!("❌ File {file_name} does not match {hash} (Unable to parse encoding words)");
-        return Ok(());
+        bail!("File {file_name} does not match {hash} (unable to parse encoding words)");
     };
     if hash_words.len() != HASH_HEX_LEN {
-        println!(
-            "❌ File {file_name} does not match {hash} (expected {HASH_HEX_LEN} encoding words, found {})",
+        bail!(
+            "File {file_name} does not match {hash} (expected {HASH_HEX_LEN} encoding words, found {})",
             hash_words.len()
         );
-        return Ok(());
     }
 
     let mut word_hash = String::with_capacity(hash.len());
     for hash_word in hash_words {
         let Some(index) = random_words.iter().position(|word| word == hash_word) else {
-            println!(
-                "❌ File {file_name} does not match {hash} (Unable to decode word: {hash_word})"
-            );
-            return Ok(());
+            bail!("File {file_name} does not match {hash} (unable to decode word: {hash_word})");
         };
         let _ = write!(word_hash, "{index:x}");
     }
-    if hash == word_hash {
-        println!("✅ File {file_name} matches {hash}");
-    } else {
-        println!("❌ File {file_name} does not match {hash} ({word_hash})");
+    if hash != word_hash {
+        bail!("File {file_name} does not match {hash} ({word_hash})");
     }
+    println!("✅ File {file_name} matches {hash}");
     Ok(())
 }
 
@@ -144,10 +133,9 @@ fn create_docx(
         file_content.push_str(word);
     }
 
-    let mut docx = Docx::default();
-    docx.document
-        .push(Paragraph::default().push_text(file_content));
-    docx.write_file(file_name)
+    let docx =
+        Docx::new().add_paragraph(Paragraph::new().add_run(Run::new().add_text(file_content)));
+    docx.pack(fs::File::create(file_name).context("failed to create DOCX file")?)
         .context("failed to write to file")?;
     Ok(())
 }

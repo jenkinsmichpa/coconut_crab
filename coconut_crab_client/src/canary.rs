@@ -8,6 +8,7 @@ use std::{
 use anyhow::Context;
 use coconut_crab_lib::file::read_file_data;
 use flume::{Receiver, Sender};
+use obfstr::obfstring;
 use regex::bytes::{Regex, RegexSet};
 use tracing::{debug, error, info};
 use zip::read::ZipArchive;
@@ -29,31 +30,31 @@ static SUSPICIOUS_KEYWORD_SET: LazyLock<RegexSet> = LazyLock::new(|| {
 });
 pub(crate) static SUSPICIOUS_KEYWORDS: LazyLock<[String; 25]> = LazyLock::new(|| {
     [
-        lc!("canary"),
-        lc!("canaries"),
-        lc!("honeypot"),
-        lc!("honeytoken"),
-        lc!("honeyfile"),
-        lc!("honeydoc"),
-        lc!("decoy"),
-        lc!("ransomware"),
-        lc!("thinkst"),
-        lc!("includepicture"),
-        lc!("huntress"),
-        lc!("exampleit"),
-        lc!("james brodsky"),
-        lc!("splunk"),
-        lc!("stressboi"),
-        lc!("genie9"),
-        lc!("bigmind"),
-        lc!("nccgroup"),
-        lc!("attivo"),
-        lc!("threatwise"),
-        lc!("acalvio"),
-        lc!("trapx"),
-        lc!("illusive"),
-        lc!("countercraft"),
-        lc!("varonis"),
+        obfstring!("canary"),
+        obfstring!("canaries"),
+        obfstring!("honeypot"),
+        obfstring!("honeytoken"),
+        obfstring!("honeyfile"),
+        obfstring!("honeydoc"),
+        obfstring!("decoy"),
+        obfstring!("ransomware"),
+        obfstring!("thinkst"),
+        obfstring!("includepicture"),
+        obfstring!("huntress"),
+        obfstring!("exampleit"),
+        obfstring!("james brodsky"),
+        obfstring!("splunk"),
+        obfstring!("stressboi"),
+        obfstring!("genie9"),
+        obfstring!("bigmind"),
+        obfstring!("nccgroup"),
+        obfstring!("attivo"),
+        obfstring!("threatwise"),
+        obfstring!("acalvio"),
+        obfstring!("trapx"),
+        obfstring!("illusive"),
+        obfstring!("countercraft"),
+        obfstring!("varonis"),
     ]
 });
 

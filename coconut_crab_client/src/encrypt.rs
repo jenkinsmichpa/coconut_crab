@@ -10,16 +10,16 @@ use std::{
 
 use anyhow::Context;
 use flume::{Receiver, Sender, bounded};
-use purecrypto::zeroize::Zeroizing;
 use rand::RngExt;
 use tracing::{debug, error, info};
+use zeroize::Zeroizing;
 
 use crate::{
     canary::{canary_active, filter_canary},
     client::{ThreadCounts, channel_capacity, recv_path},
     comm::{ServerConn, announce_completion},
     config,
-    crypto::{aead_encrypt_file, encrypted_file_path, generate_nonce},
+    crypto::aead_encrypt_file,
     shredder::shred,
     status::{ANALYSIS_FILENAME, EncryptionState, Status, export_status_csv},
     walker::{random_walk_with_exts, walk_with_exts},
@@ -227,38 +227,26 @@ pub(crate) fn encrypt(
                 move || {
                     info!(path = %file_path.display(), "Encrypting file");
 
-                    let full_nonce_bytes = generate_nonce();
-                    let encrypted_file_path = encrypted_file_path(
-                        file_path.as_ref(),
-                        &full_nonce_bytes,
-                        config::ENCRYPTED_EXTENSION.as_str(),
-                    );
-
-                    debug!(
-                        source = %file_path.as_ref().display(),
-                        destination = %encrypted_file_path.display(),
-                        ?full_nonce_bytes,
-                        "Applying ChaCha"
-                    );
                     match aead_encrypt_file(
                         file_path.as_ref(),
-                        &encrypted_file_path,
                         &key,
-                        &full_nonce_bytes,
                         &aad,
                         config::MAX_ENCRYPT_FILE_BYTES,
+                        config::ENCRYPTED_EXTENSION.as_str(),
                     ) {
-                        Ok(()) => {
+                        Ok((encrypted_file_path, nonce)) => {
                             debug!(
-                                path = %file_path.display(),
-                                "Successfully applied ChaCha to data for encryption"
+                                source = %file_path.as_ref().display(),
+                                destination = %encrypted_file_path.display(),
+                                ?nonce,
+                                "Successfully applied XChaCha to data for encryption"
                             );
                             if let Err(error) = sender.send(file_path.clone()) {
                                 error!(error = ?error, "Failed to send path to shredder thread");
                             }
                         }
                         Err(error) => {
-                            error!(error = ?error, "Failed to apply ChaCha to data for encryption");
+                            error!(error = ?error, "Failed to apply XChaCha to data for encryption");
                         }
                     }
 

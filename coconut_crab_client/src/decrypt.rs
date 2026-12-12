@@ -10,9 +10,9 @@ use std::{
 
 use anyhow::Context;
 use flume::{Receiver, bounded};
-use purecrypto::zeroize::{Zeroize, Zeroizing};
 use slint::{ComponentHandle, Weak};
 use tracing::{debug, error, info};
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::{
     Main,
@@ -206,7 +206,7 @@ fn decrypt_worker(
                 error!(path = %file_path.display(), "File path has invalid parent path");
                 continue;
             };
-            let decrypted_file_path = parent_dir.join(decrypted_file_name);
+            let decrypted_file_path = parent_dir.join(decrypted_file_name.as_str());
 
             match aead_decrypt_file(
                 file_path.as_ref(),
@@ -219,11 +219,11 @@ fn decrypt_worker(
                 Ok(()) => {
                     debug!(
                         path = %file_path.display(),
-                        "Successfully applied ChaCha to data for decryption"
+                        "Successfully applied XChaCha to data for decryption"
                     );
                 }
                 Err(error) => {
-                    error!(error = ?error, "Failed to apply ChaCha to data for decryption");
+                    error!(error = ?error, "Failed to apply XChaCha to data for decryption");
                 }
             }
         }

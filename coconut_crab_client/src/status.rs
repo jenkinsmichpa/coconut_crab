@@ -1,13 +1,12 @@
-use std::{
-    fs::{self, File},
-    io::ErrorKind,
-    path::Path,
-    sync::LazyLock,
-};
+use std::{fs::File, io::ErrorKind, path::Path, sync::LazyLock};
 
 use anyhow::{Context, bail};
-use coconut_crab_lib::web::types::{EncryptedSymKey, VictimId};
+use coconut_crab_lib::{
+    file::write_to_file,
+    web::types::{EncryptedSymKey, VictimId},
+};
 use csv::{ReaderBuilder, WriterBuilder};
+use obfstr::obfstring;
 use rand::{RngExt, distr::Alphanumeric};
 use serde::{Deserialize, Serialize};
 use tracing::{debug, error, info};
@@ -52,8 +51,9 @@ impl EncryptionState {
     }
 }
 
-pub(crate) static STATUS_FILENAME: LazyLock<String> = LazyLock::new(|| lc!("status.csv"));
-pub(crate) static ANALYSIS_FILENAME: LazyLock<String> = LazyLock::new(|| lc!("analysis.txt"));
+pub(crate) static STATUS_FILENAME: LazyLock<String> = LazyLock::new(|| obfstring!("status.csv"));
+pub(crate) static ANALYSIS_FILENAME: LazyLock<String> =
+    LazyLock::new(|| obfstring!("analysis.txt"));
 
 pub(crate) const ENCRYPTION_AAD: &str = "Cartier and Tiffany";
 
@@ -87,17 +87,14 @@ pub(crate) fn import_status_csv(path: &Path) -> anyhow::Result<Option<Status>> {
 
 pub(crate) fn export_status_csv(path: &Path, status: &Status) -> anyhow::Result<()> {
     let status_file_path = path.join(&*STATUS_FILENAME);
-    let temp_file_path = path.join(format!("{}.tmp", *STATUS_FILENAME));
-
-    let file = File::create(&temp_file_path).context("failed to create temporary status CSV")?;
-    let mut writer = WriterBuilder::new().has_headers(true).from_writer(file);
+    let mut writer = WriterBuilder::new()
+        .has_headers(true)
+        .from_writer(Vec::new());
     writer
         .serialize(status)
         .context("failed to serialize status to CSV")?;
-    let file = writer.into_inner().context("failed to flush status CSV")?;
-    file.sync_all().context("failed to sync status CSV")?;
-    drop(file);
-    fs::rename(&temp_file_path, &status_file_path).context("failed to replace status CSV")?;
+    let data = writer.into_inner().context("failed to flush status CSV")?;
+    write_to_file(&data, &status_file_path).context("failed to write status CSV")?;
     Ok(())
 }
 

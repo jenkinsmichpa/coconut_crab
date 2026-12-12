@@ -5,12 +5,13 @@
 
 use std::{
     env::current_exe,
-    fs::{self, File},
+    fs::File,
     io::{Read, Write},
     path::{Path, PathBuf},
 };
 
-use tracing::{debug, info, warn};
+use tempfile::NamedTempFile;
+use tracing::{debug, warn};
 
 use crate::error::Error;
 
@@ -56,34 +57,29 @@ pub fn current_exe_dir() -> Result<PathBuf, Error> {
 
 pub fn write_to_file(data: &[u8], file_path: impl AsRef<Path>) -> Result<(), Error> {
     let file_path = file_path.as_ref();
-    let mut tmp_path = file_path.as_os_str().to_os_string();
-    tmp_path.push(".tmp");
-    let tmp_path = PathBuf::from(tmp_path);
-    let result = (|| -> Result<(), Error> {
-        let mut file = File::create(&tmp_path).map_err(|source| Error::WriteFile {
-            path: tmp_path.clone(),
-            source,
-        })?;
-        debug!(path = %tmp_path.display(), "Successfully opened file");
-        file.write_all(data).map_err(|source| Error::WriteFile {
-            path: tmp_path.clone(),
-            source,
-        })?;
-        file.sync_all().map_err(|source| Error::WriteFile {
-            path: tmp_path.clone(),
-            source,
-        })?;
-        drop(file);
-        fs::rename(&tmp_path, file_path).map_err(|source| Error::ReplaceFile {
+    let parent = file_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mut temp = NamedTempFile::new_in(parent).map_err(|source| Error::WriteFile {
+        path: file_path.to_path_buf(),
+        source,
+    })?;
+    temp.write_all(data).map_err(|source| Error::WriteFile {
+        path: file_path.to_path_buf(),
+        source,
+    })?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|source| Error::WriteFile {
             path: file_path.to_path_buf(),
             source,
         })?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&tmp_path);
-    } else {
-        info!(path = %file_path.display(), "Successfully wrote data to file");
-    }
-    result
+    temp.persist(file_path)
+        .map_err(|error| Error::ReplaceFile {
+            path: file_path.to_path_buf(),
+            source: error.error,
+        })?;
+    debug!(path = %file_path.display(), "Successfully wrote data to file");
+    Ok(())
 }

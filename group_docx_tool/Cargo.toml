@@ -12,11 +12,10 @@ categories = ["education", "security"]
 
 [dependencies]
 anyhow = { workspace = true }
-docx-rust = { workspace = true }
+docx-rs = { workspace = true }
 hex = { workspace = true }
 rand = { workspace = true }
-purecrypto = { workspace = true, features = ["hash", "std"] }
-ureq = { workspace = true, features = ["rustls"] }
+rind = { workspace = true }
 
 [lints]
 workspace = true

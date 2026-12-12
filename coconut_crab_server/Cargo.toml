@@ -14,17 +14,16 @@ categories.workspace = true
 anyhow = { workspace = true }
 coconut-crab-lib = { workspace = true }
 serde = { workspace = true }
-axum = { workspace = true, features = ["json", "tokio"] }
-axum-embed = { workspace = true }
-axum-server = { workspace = true, features = ["tls-rustls-ring"] }
+axum = { workspace = true, features = ["json", "original-uri", "tokio"] }
+axum-server = { workspace = true, features = ["tls-rustls-no-provider"] }
 hex = { workspace = true }
 rand = { workspace = true }
 purecrypto = { workspace = true, features = ["rsa", "der", "std"] }
-rust-embed = { workspace = true, features = ["compression"] }
+rind = { workspace = true }
+rust-embed = { workspace = true, features = ["compression", "mime-guess"] }
 toasty = { workspace = true, features = ["sqlite", "migration"] }
 toasty-driver-sqlite = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
-rustls = { workspace = true, features = ["ring", "std", "tls12", "logging"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 

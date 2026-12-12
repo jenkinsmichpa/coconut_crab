@@ -14,7 +14,7 @@ This is client (coconut_crab_client) / server (coconut_crab_server) application 
 
 The following additional applications are included:
 
-- **group_docx_tool** - A tool to create and verify the authenticity of DOCX files for groups
+- **group_docx_tool** - A tool to create and verify group DOCX files
 
 ### Communication
 
@@ -72,17 +72,18 @@ The client performs the following steps to encrypt a file:
 
 As this is an application for education and not real-world use, there were several compromises made to the design including the following:
 
-- A baked in litcrypt secret is used for request validation and is shared by every client
-- Every request sent to the server is HMAC-SHA256 keyed with the secret for validation
+- A baked-in obfuscated secret is used for request validation and is shared by every client
+- Every non-public API request is HMAC-SHA256 keyed with the secret for validation
   - The server does not implement a rate limit itself (DoS)
   - The server is not resistant to replay attacks
 - By default, the application is configured to use publicly known RSA key pairs for encryption
 - By default, the application is configured not to validate HTTPS certificates
 - By default, the public key is written to the victim hard drive
 - The client requests a public key from the server before it can begin (creating artifacts for students)
-- Files are encrypted with a single ChaCha20-Poly1305 AEAD operation per file rather than a streaming chunked format
+- Files are encrypted with a single XChaCha20-Poly1305 AEAD operation per file rather than a streaming chunked format
   - This keeps the on-disk format simple for students to determine, but requires the entire file to be buffered in memory
   - Files larger than MAX_ENCRYPT_FILE_BYTES are skipped with an error instead of risking memory exhaustion
+- The binaries are quite a bit larger than typical malware.
 
 **I am not a software engineer and this was my first time with Rust. Beware of data loss!**
 
@@ -149,20 +150,21 @@ Victim records are stored in the `victims.db` database file created in the execu
 ### Setup Windows for Compilation
 
 1. Download and install [rustup](https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe)
-2. Download and install [cmake](https://cmake.org/download/)
-3. Download and install [Zig](https://ziglang.org/download/)
+2. Download and install [Zig](https://ziglang.org/download/)
 
 ### Setup Ubuntu for Compilation
 
 ```bash
 sudo apt update
-sudo apt install build-essential pkg-config mingw-w64 cmake zig
+sudo apt install build-essential pkg-config mingw-w64 zig
 curl --proto '=https' --tlsv1.3 https://sh.rustup.rs -sSf | sh
 source $HOME/.cargo/env
 rustup target add x86_64-pc-windows-gnu
 ```
 
 ### Configure HTTPS Certificates
+
+The client and server deliberately use a narrow rustls provider. The CA and server certificates must be RSA and the server must use TLS 1.3.
 
 HTTPS certificates are placed in the following paths:
 
@@ -180,20 +182,25 @@ openssl x509 -req -in server.csr -CA ca-cert.pem -CAkey ca-key.pem -CAcreateseri
 
 - See `coconut_crab_lib/assets/cert/ca-cert.cnf`, `coconut_crab_lib/assets/cert/cert.cnf`, and `coconut_crab_lib/assets/cert/cert.ext` for example configuration and extension files
 
-### Configure Encryption Certificates
+### Configure Encryption Keys
 
-Encryption certificates are placed in the following paths:
+Encryption keys are placed in the following paths:
 
 - `coconut_crab_server/assets/public/asym-pub-key.pem`
 - `coconut_crab_server/assets/private/asym-priv-key.pem`
 
-Example encryption certificate generation:
+Example encryption key generation:
 
 ```bash
-openssl genrsa -out private.pem 2048
-openssl rsa -in private.pem -pubout -out public.pem
+openssl genrsa -out private.pem 4096
 openssl rsa -in private.pem -out private_pkcs1.pem -traditional
-openssl rsa -pubin -in public.pem -RSAPublicKey_out -out public_pkcs1.pem -traditional
+openssl rsa -in private.pem -pubout -out public.pem
+
+# The server loads a PKCS#1 private key.
+cp private_pkcs1.pem coconut_crab_server/assets/private/asym-priv-key.pem
+
+# The client loads an SPKI public key.
+cp public.pem coconut_crab_server/assets/public/asym-pub-key.pem
 ```
 
 # Support

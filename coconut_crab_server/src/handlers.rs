@@ -6,7 +6,7 @@ use coconut_crab_lib::web::{
     responses::ServerResponse,
     structs::{AnnounceCompletion, DownloadSymKey, Registration, UploadSymKey},
 };
-use purecrypto::ct::{Choice, ConstantTimeEq};
+use rind::constant_time;
 use tracing::{debug, error, info, warn};
 
 use crate::{
@@ -160,14 +160,15 @@ pub(crate) async fn download_sym_key(
         };
 
     let stored_code = existing_victim.code.as_deref().unwrap_or("");
-    let authorized = stored_code
-        .as_bytes()
-        .ct_eq(download_sym_key.code.as_bytes())
-        | config::BYPASS_CODE
-            .as_bytes()
-            .ct_eq(download_sym_key.code.as_bytes())
-        | Choice::from(u8::from(recovery_valid));
-    if bool::from(authorized) {
+    let code_matches =
+        constant_time::verify(stored_code.as_bytes(), download_sym_key.code.as_bytes()).is_ok();
+    let bypass_matches = constant_time::verify(
+        config::BYPASS_CODE.as_bytes(),
+        download_sym_key.code.as_bytes(),
+    )
+    .is_ok();
+    let authorized = code_matches | bypass_matches | recovery_valid;
+    if authorized {
         info!("Correct code provided");
         info!("Providing decrypted key");
         let Some(stored_key) = existing_victim.key.as_deref() else {

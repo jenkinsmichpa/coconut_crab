@@ -63,7 +63,7 @@ pub(crate) fn set_icon_wallpaper() {
         return;
     }
     let path_str = wallpaper_path.to_string_lossy();
-    match wallpaper::set_from_path(&path_str) {
+    match wallpaper_ng::set_from_path(&*path_str) {
         Ok(()) => {
             info!("Successfully set wallpaper to icon");
         }
@@ -72,7 +72,7 @@ pub(crate) fn set_icon_wallpaper() {
             return;
         }
     }
-    match wallpaper::set_mode(wallpaper::Mode::Tile) {
+    match wallpaper_ng::set_mode(wallpaper_ng::Mode::Tile) {
         Ok(()) => {
             info!("Successfully set wallpaper mode");
         }

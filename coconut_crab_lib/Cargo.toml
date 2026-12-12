@@ -15,10 +15,13 @@ serde = { workspace = true }
 regex = { workspace = true }
 tracing = { workspace = true }
 rust-embed = { workspace = true, features = ["include-exclude"] }
-ureq = { workspace = true, features = ["json", "rustls"] }
+rind = { workspace = true }
+rind-rustls = { workspace = true }
+rustls = { workspace = true, features = ["std"] }
+ureq = { workspace = true, features = ["json", "rustls-no-provider", "rustls-webpki-roots"] }
 hex = { workspace = true }
-purecrypto = { workspace = true, features = ["hash", "std"] }
-litcrypt2 = { workspace = true }
+obfstr = { workspace = true }
+tempfile = { workspace = true }
 thiserror = { workspace = true }
 
 [lints]

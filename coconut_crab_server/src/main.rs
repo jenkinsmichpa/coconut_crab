@@ -1,9 +1,15 @@
 use std::{future, io, net::SocketAddr, process::ExitCode, sync::Arc, time::Duration};
 
-use anyhow::{Context, anyhow};
-use axum::{Router, routing::post};
-use axum_embed::ServeEmbed;
+use anyhow::Context;
+use axum::{
+    Router,
+    extract::OriginalUri,
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
 use axum_server::{Handle, bind, bind_rustls, tls_rustls::RustlsConfig};
+use hex::encode;
 use purecrypto::rsa::BoxedRsaPrivateKey;
 use rust_embed::RustEmbed;
 use tokio::signal;
@@ -18,6 +24,7 @@ mod time;
 
 use coconut_crab_lib::{
     file::current_exe_dir,
+    tls,
     web::{
         routes,
         server_tls::{tls_certificate, tls_private_key},
@@ -73,7 +80,7 @@ pub(crate) struct AppState {
     private_key: Arc<BoxedRsaPrivateKey>,
 }
 
-#[derive(RustEmbed, Clone)]
+#[derive(RustEmbed)]
 #[folder = "assets/public"]
 struct AssetPublic;
 
@@ -85,6 +92,70 @@ fn embedded_asset(name: &str) -> anyhow::Result<Vec<u8>> {
     AssetPrivate::get(name)
         .map(|asset| asset.data.into_owned())
         .with_context(|| format!("embedded asset {name} is missing"))
+}
+
+fn if_none_match_matches(headers: &HeaderMap, etag: &str) -> bool {
+    headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            value.split(',').map(str::trim).any(|candidate| {
+                candidate == "*"
+                    || candidate
+                        .strip_prefix("W/")
+                        .unwrap_or(candidate)
+                        .trim_matches('"')
+                        == etag
+            })
+        })
+}
+
+fn asset_response(path: &str, request_headers: &HeaderMap) -> Response {
+    let Some(file) = AssetPublic::get(path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+
+    let etag = encode(file.metadata.sha256_hash());
+    if if_none_match_matches(request_headers, &etag) {
+        return StatusCode::NOT_MODIFIED.into_response();
+    }
+
+    (
+        [
+            (header::CONTENT_TYPE, file.metadata.mimetype().to_owned()),
+            (header::ETAG, format!("\"{etag}\"")),
+        ],
+        file.data,
+    )
+        .into_response()
+}
+
+async fn serve_public_asset(OriginalUri(uri): OriginalUri, headers: HeaderMap) -> Response {
+    let request_path = uri.path();
+    let relative = request_path
+        .strip_prefix(routes::DOWNLOAD_DIR.as_str())
+        .unwrap_or(request_path)
+        .trim_start_matches('/');
+
+    if relative.is_empty() {
+        return asset_response("index.html", &headers);
+    }
+
+    if relative.ends_with('/') {
+        return asset_response(&format!("{relative}index.html"), &headers);
+    }
+
+    let index = format!("{relative}/index.html");
+    if AssetPublic::get(&index).is_some() {
+        let location = format!("{request_path}/");
+        return (
+            StatusCode::MOVED_PERMANENTLY,
+            [(header::LOCATION, location)],
+        )
+            .into_response();
+    }
+
+    asset_response(relative, &headers)
 }
 
 #[tokio::main]
@@ -139,8 +210,6 @@ async fn run() -> anyhow::Result<()> {
         private_key: Arc::new(private_key),
     };
 
-    let serve_public_assets = ServeEmbed::<AssetPublic>::new();
-
     let app = Router::new()
         .route(routes::REGISTER.as_str(), post(register))
         .route(routes::UPLOAD_SYM_KEY.as_str(), post(upload_sym_key))
@@ -149,7 +218,7 @@ async fn run() -> anyhow::Result<()> {
             post(announce_completion),
         )
         .route(routes::DOWNLOAD_SYM_KEY.as_str(), post(download_sym_key))
-        .nest_service(routes::DOWNLOAD_DIR.as_str(), serve_public_assets)
+        .nest_service(routes::DOWNLOAD_DIR.as_str(), get(serve_public_asset))
         .with_state(shared_state);
 
     let handle = Handle::new();
@@ -158,9 +227,7 @@ async fn run() -> anyhow::Result<()> {
     let addr = SocketAddr::from(([0, 0, 0, 0], config::PORT));
 
     if config::HTTPS {
-        rustls::crypto::ring::default_provider()
-            .install_default()
-            .map_err(|_| anyhow!("failed to install rustls crypto provider"))?;
+        tls::install();
         let tls_config = RustlsConfig::from_pem(
             tls_certificate()?.into_owned(),
             tls_private_key()?.into_owned(),
